@@ -1,42 +1,441 @@
-*straps-tables.txt* Tables and trees for Straps agents
+*straps-tables.txt*  Tables and trees for Straps agents
 
-*straps-tables* *straps-tables-setup*
-Call after Straps setup:
->lua
-  require("straps_tables").setup({})
+                                                              *straps-tables*
+The agent shows results as sortable, filterable tables and foldable trees; gf
+opens referenced files. An extension for Straps (|straps|). License: MIT.
+
+==============================================================================
+CONTENTS                                              *straps-tables-contents*
+
+  1. Introduction ........................... |straps-tables-intro|
+     Data and cost .......................... |straps-tables-data|
+  2. Requirements ........................... |straps-tables-requirements|
+  3. Installation ........................... |straps-tables-install|
+  4. Usage .................................. |straps-tables-usage|
+  5. The show_table tool .................... |straps-tables-table|
+  6. The show_tree tool ..................... |straps-tables-tree|
+  7. Views and references ................... |straps-tables-views|
+  8. File access ............................ |straps-tables-file-access|
+  9. Contextual mode ........................ |straps-tables-contextual|
+  10. Configuration ......................... |straps-tables-config|
+  11. Highlight groups ...................... |straps-tables-highlights|
+  12. Status and health check ............... |straps-tables-health|
+  13. Registry entries ...................... |straps-tables-registry|
+
+==============================================================================
+1. INTRODUCTION                                          *straps-tables-intro*
+
+When a result compares items across several attributes or has a hierarchy,
+the agent opens a table or a tree view in a scratch split beside the
+transcript. You sort and filter a table, fold a tree, and open `path:line`
+references with `gf`. The agent's reply keeps the rows or nodes that support
+its conclusion. straps-tables registers `show_table` and `show_tree` tools, a
+"# Tables and trees" system-prompt section, and `skill.tables` and
+`skill.trees` entries that tell the agent to open a view. Examples: >
+    name   │ time (ms) ▼ │ where
+    ───────┼─────────────┼────────────────
+    lexer  │       40.00 │ lua/lexer.lua:3
+    señal  │       20.25 │
+    ast    │        0.00 │ lua/ast.lua:9
+
+    root         100 KiB  ████████████████
+    ├─ src        40 KiB  ██████████▋        40.0%
+    │  ├─ a.lua   30 KiB  ████████████████   75.0%
+    │  └─ b.lua   10 KiB  █████▍             25.0%
+    └─ doc        60 KiB  ████████████████   60.0%
 <
-Options: max_rows (2000, 1-10000), max_columns (30, 1-100), max_cell_width
-(40, 8-200), max_nodes (2000, 1-20000), max_depth (32, 1-64),
-max_label_width (60, 8-200), highlight (true), prompt_layer (true),
-split ("vertical"). Unknown keys, wrong types and out-of-bounds integers
-are errors. status().prompt_layer reports the layer state. Requires a
-Straps revision with straps.tabular.
+                                  *straps-tables-data* *straps-tables-privacy*
+straps-tables makes no network requests of its own. Straps sends this
+extension's tool definitions, tool results and prompt text to your session's
+provider with the rest of the session; the extension sends nothing else and
+costs nothing on its own.
 
-*straps-tables-table* *tool.show_table*
-Input: columns and rows, or source = { format, path or bufnr, start_line?,
-end_line?, columns? }; sort = { column, order? }; title; split. Column
-types are text, number and ref (path:line). An untyped column of strings
-such as 1.50 or 02134 shows as text; type it number to sort it as numbers.
-Keys in the view: s sorts by
-the column under the cursor, f filters it by substring, F clears filters,
-gf and <CR> open a ref cell, g? lists keys.
+==============================================================================
+2. REQUIREMENTS                                   *straps-tables-requirements*
 
-*straps-tables-tree* *tool.show_tree*
-Input: nodes = [{ id, parent?, label?, value?, ref? }], or source as a CSV
-or JSON file with id and parent columns, source = { lsp_symbols = { path } }
-for a file already open in a buffer,
-or source = { files = { path, depth?, measure?, hidden? } }; title; split;
-unit. Parents without a value show their children's sum. Keys: Neovim folds
-(za, zc, zo, zR, zM), s toggles child order by value and keeps closed
-folds closed, gf and <CR> open a node's ref, g? lists keys. In the files
-source a directory at the depth limit has no value; with measure = "lines",
-files over 4 MiB and files after the first 64 MiB read get no line count.
+- Neovim 0.12 or newer.
+- A Straps revision that provides straps.tabular (|straps-tabular|), the CSV
+  and JSON reader shared with straps-chartifier and straps-diagrams. Straps
+  commit 46a1a48 (2026-12-13) added it.
 
-Both tools let Neovim handle input and timers after every 20 ms of work
-while they read a source; a cancelled turn returns "cancelled".
+Without straps.tabular, show_table refuses every call with "show_table:
+requires a straps revision with straps.tabular", and CSV and JSON tree sources
+refuse with "source requires a straps revision with straps.tabular".
+:checkhealth straps_tables reports whether the module is present.
 
-Both tools are capability read. Straps contextual mode denies them, and
-refuses contextual sessions while the prompt layer is registered; call
-setup({ prompt_layer = false }) to remove it.
+==============================================================================
+3. INSTALLATION                  *straps-tables-setup* *straps-tables-install*
+
+straps-suite includes this extension as `extensions.tables`
+(|straps-suite-tables|). Under straps-suite, the suite performs registration:
+its prepare() stops the plugin script from registering, and its setup() calls
+setup() here with the suite's settings.
+
+Manual install ~
+Put Straps and this repository on 'runtimepath', then call setup() after
+Straps setup: >lua
+    require("straps").setup()
+    require("straps_tables").setup({})
+<
+The plugin file registers at load and again on VimEnter. A Straps loaded later
+needs the explicit setup() call. setup() rejects unknown keys, wrong types and
+integers outside their bounds.
+
+lazy.nvim: >lua
+    {
+      'ducharmemp/straps-tables',
+      lazy = false,
+      dependencies = { 'ducharmemp/straps' },
+      main = 'straps_tables',
+      opts = {},
+    }
+<
+Keep your Straps spec with its setup() call; lazy.nvim runs it before this
+extension's setup.
+
+vim.pack (requires Neovim 0.12): >lua
+    vim.pack.add({
+      'https://github.com/ducharmemp/straps',
+      'https://github.com/ducharmemp/straps-tables',
+    })
+    require('straps').setup()
+    require('straps_tables').setup()
+<
+Nixvim: add the flake inputs >nix
+    {
+      inputs.straps.url = "github:ducharmemp/straps";
+      inputs.straps-tables.url = "github:ducharmemp/straps-tables";
+    }
+<
+and in your Nixvim configuration, import the module next to the Straps
+module: >nix
+    {
+      imports = [
+        inputs.straps.nixvimModules.default
+        inputs.straps-tables.nixvimModules.default
+      ];
+      plugins.straps.enable = true;
+      plugins.straps-tables.enable = true;
+      plugins.straps-tables.settings.max_rows = 5000;
+    }
+<
+The module passes plugins.straps-tables.settings to setup() unchanged and
+runs setup() after Straps' setup with lib.mkAfter.
+
+trynix is a flake package that starts Neovim with Straps and this extension
+configured: >sh
+    nix run github:ducharmemp/straps-tables#trynix
+<
+==============================================================================
+4. USAGE                      *straps-tables-usage* *straps-tables-quickstart*
+
+Compare items ~
+Ask for a comparison across several attributes: "List the test files with
+their line counts and last failure." The agent calls show_table. In the table,
+press s on a column to sort it and f to filter it.
+
+Explore a hierarchy ~
+Ask "Which directories take the most space?" The agent calls show_tree with
+the files source. Fold and unfold with za, and press s to order children by
+size.
+
+Outline a file ~
+Open a file so its language server attaches, then ask for its outline. The
+agent calls show_tree with the lsp_symbols source. Press gf on a symbol to
+jump to it.
+
+==============================================================================
+5. THE SHOW_TABLE TOOL               *straps-tables-table* *tool.show_table*
+                                                         *straps-tables-tools*
+
+Fields ~
+- columns: column names, or { name, type?, unit? }. type is text, number or
+  ref. Without a type, a column is number when every non-empty cell is a
+  number, and text otherwise. A string cell counts as a number only when
+  formatting the number gives back the same text, so 02134 and 1.10 keep the
+  column text. A column typed number takes any decimal or exponent string,
+  such as 1.50 or 1e3, and shows at least the decimals written in its cells. A
+  unit is a non-empty string of at most 20 cells.
+- rows: one array per row with one cell per column. A cell is a string,
+  number, boolean or null; empty strings and null stay blank.
+- source: in place of columns and rows: { format, path or bufnr, start_line?,
+  end_line?, columns? }. source.columns picks, orders and types columns.
+  Without it every column shows, in CSV header order or JSON first-seen key
+  order; JSON rows with no keys are refused with "source has no columns". A
+  column whose name is empty or has a control character is refused with
+  "source column <N> has an empty name or control characters; pick columns
+  with source.columns".
+- sort: { column, order? } with order asc (default) or desc.
+- title: winbar text, one line of at most 200 cells.
+- split: vertical or horizontal; used when the tab has no table or tree split
+  yet.
+
+Cells ~
+A row number in a refusal counts data rows from 1, after a CSV header. Number
+columns are right-aligned and share one decimal count, the largest any cell
+needs, up to 6. A value that rounds to zero at the column's decimal count
+shows without a sign. A number wider than max_cell_width shows in the %g form
+with the most significant digits that fit, and the inspector shows every
+digit.
+
+A ref cell is path:line or path:line:col on one line; a cell with a control
+character is refused. A relative path resolves against Neovim's working
+directory, and the cell shows the path relative to that directory or the home
+directory.
+
+In text cells, control and Unicode format characters, characters wider than 2
+cells, and each byte that is not part of a valid UTF-8 sequence are replaced
+with "�", and the result counts the cells changed. Rows past max_rows are
+dropped, and the result says how many rows the input had. Column names from a
+CSV header or JSON keys follow the same rule as columns: a blank name or one
+with a control character is refused.
+
+Sources ~
+A source file follows Straps' straps.tabular rules: a regular file or a loaded
+buffer (a loaded buffer wins over the file on disk, unsaved edits included),
+at most 1 MiB and 10,000 rows, CSV with a unique header, and JSON as an array
+of row objects without duplicate keys. show_table runs no command.
+
+Result ~
+The result is "opened a table — <title> (N rows, C columns; sorted by <column>
+<order>)", followed after "; " by the source and row count, dropped rows,
+replaced cells, and a warning when the table is wider than its window. A
+refusal is "show_table: <reason>" and opens nothing.
+
+                                 *straps-tables-commands* *straps-tables-keys*
+Keys ~
+This extension defines no Ex commands. Use the agent tools or the module's
+Lua functions |straps_tables.show_table()| and |straps_tables.show_tree()|.
+
+  s          Sort by the column under the cursor; press it again to reverse
+             the order. Empty cells sort last. Text sorts without case,
+             using Neovim's tolower(), which folds non-ASCII letters too. A
+             ref column sorts by path, then line number.
+  f          Prompt for text and keep rows whose cell in the column under the
+             cursor contains it, without case. Filters add up.
+  F          Clear every filter.
+  gf, <CR>   Open the ref cell under the cursor in a preview window.
+  g?         Show the key reference.
+
+Moving the cursor onto a cell shows its full value below the row. The winbar
+shows the title, "R of N rows", the sort and each filter.
+
+==============================================================================
+6. THE SHOW_TREE TOOL                   *straps-tables-tree* *tool.show_tree*
+
+Inputs ~
+Give exactly one of:
+
+- nodes = [{ id, parent?, label?, value?, ref? }]: the given hierarchy. A node
+  without parent is a root. ref is { path, line }. A JSON null in parent,
+  label, value or ref counts as omitted.
+- source = { format, path or bufnr, start_line?, end_line?, id, parent,
+  label?, value?, path_column?, line_column? }: one node per CSV or JSON row;
+  the fields name columns. An empty or blank parent cell makes a root, and a
+  blank value cell gives no value. A field that names no column in the file is
+  refused with "source has no column "<name>"". path_column and line_column go
+  together and set the ref. A row with both cells blank has no ref, and a row
+  with a blank or multi-line path, or a line that is not a whole number from
+  1, is refused.
+- source = { lsp_symbols = { path } }: the language server's hierarchical
+  document symbols for the file. Labels are the name and symbol kind, values
+  are line counts, and refs are the symbol's selection range.
+- source = { files = { path, depth?, measure?, hidden? } }: a directory walk,
+  depth 1 to 8 (default 3). measure is bytes (default), lines or files. Names
+  starting with a dot are skipped unless hidden = true. Symlinks are listed
+  with their target and not followed. A directory at the depth limit ends in
+  "…", has no value, and is left out of its parents' totals; the result counts
+  such directories. Files over 4 MiB get no line count, and after the walk has
+  read 64 MiB for line counts the remaining files get none; the result counts
+  both.
+
+title, split and unit are optional. unit is a non-empty string of at most 20
+cells. unit defaults to B, lines or files for the files source and lines for
+symbols.
+
+Values ~
+A parent without a value shows the sum of its children, dimmed. A parent with
+its own value keeps it. When that value is below its children's sum by more
+than floating-point rounding (one part in 10^9), the row shows "!" and the
+result counts such rows. Each row shows the value, a bar scaled to the largest
+sibling (eighth-cell precision), and its share of the parent's value. A label
+that is missing, empty or blank shows the id. Integer values below 1e15 in
+magnitude show every digit; other values show two decimals, or %.3g form when
+the magnitude is below 0.01 or at least 1e15. A node with a negative value
+gets no bar, and when any sibling is negative, no sibling in that group shows
+a share.
+
+Limits and refusals ~
+The tool refuses an unknown parent, a duplicate id, a parent cycle, a
+non-finite value, children whose values add up past the largest number ("the
+values under <id> add up past the largest number"), more than max_nodes direct
+or CSV/JSON nodes, and a tree deeper than max_depth.
+
+The symbols source stops at max_nodes and says how many symbols, descendants
+included, it did not draw. The files source stops at max_nodes, appends " …"
+to each directory with undrawn entries, and counts the undrawn entries of
+those directories; it does not read undrawn subdirectories, so their contents
+are not in the count. The files tree has one more level than depth, for the
+root, so a walk that reaches max_depth levels below the root is refused, not
+cut.
+
+Symbols source ~
+The symbols source reads only a file already open in a loaded buffer, found
+through symlinks, and uses the buffer as it is. It loads no file, so it runs
+no filetype autocommand and starts no language server. Refusals:
+- "no such file: <path>"
+- "<path> is not open in a buffer; open it in Neovim first"
+- "no LSP client attached to <path> yet; if a server is starting, retry in a
+  few seconds"
+- "no attached LSP server supports document symbols"
+- a flat SymbolInformation result
+- "the server returned no symbols for <path>" for an empty or null result
+- "documentSymbol timed out" after 5 s
+- "documentSymbol request failed"
+- "documentSymbol returned a malformed result"
+- "documentSymbol <message>" for a server error
+- "cancelled" when the Straps turn is cancelled; the pending request gets
+  $/cancelRequest
+- "lsp_symbols requires an asynchronous Straps context" for a direct Lua call
+
+Result ~
+The result is "opened a tree — <title> (N nodes, depth D; source: <source>)"
+with notes after "; ". <source> is nodes, csv, json, lsp_symbols or files.
+
+                                                     *straps-tables-tree-keys*
+Keys ~
+  za, zc, zo, zR, zM   Neovim folds: one manual fold per parent covers its
+                       descendants.
+  s                    Toggle children between input order and descending
+                       value. Folds you closed stay closed.
+  gf, <CR>             Open the node's reference in a preview window.
+  g?                   Show the key reference.
+
+Pacing ~
+While it reads rows, cells, nodes and directory entries, either tool lets
+Neovim handle input and timers after every 20 ms of work, so a large source
+keeps the editor responsive. Cancelling the Straps turn during that work
+returns "cancelled". Drawing the view and re-sorting it run without pauses.
+
+==============================================================================
+7. VIEWS AND REFERENCES                                  *straps-tables-views*
+
+A new view reuses the table-or-tree split in the current tab or opens one. The
+extension keeps up to 20 view buffers named straps://table/<bufnr> and
+straps://tree/<bufnr>; find them with :ls. At the limit, a new view evicts the
+oldest one not shown in any window, else the one shown only in the window it
+reuses, else the call is refused.
+
+gf opens references in a preview window. The preview window is a window
+already showing the file, the last preview window, a split below an editable
+window, or a split below the view. The target must resolve. A file already
+loaded in a buffer opens as it is, and any other file must be a regular
+readable file of at most 4 MiB and not be read through an autocommand.
+
+==============================================================================
+8. FILE ACCESS                                     *straps-tables-file-access*
+
+show_table and show_tree with a CSV or JSON source read the named file or
+buffer, and the result names it. The files source lists directory entries and
+file sizes, and with measure = "lines" reads each file, up to 64 MiB in total.
+The lsp_symbols source reads only a buffer that is already loaded, through the
+language server already attached to it.
+
+The extension declares both tools with capability = "read", which the ordinary
+Straps gate allows without asking outside contextual mode. A bufnr source
+reads any loaded buffer, including unnamed scratch buffers that read_file
+cannot reach. A guard on read_file does not see or block these reads, so a
+guard that limits what the agent reads must also inspect source.path,
+source.bufnr, source.files.path and source.lsp_symbols.path (|straps-guards|).
+
+==============================================================================
+9. CONTEXTUAL MODE                                  *straps-tables-contextual*
+
+Straps contextual mode (|straps-contextual-authorization|) denies both tools.
+Straps also refuses to construct a contextual session while an unattested
+extension prompt layer is registered, which includes
+fn.system_prompt_layer.tables. Call setup({ prompt_layer = false }) to remove
+it. That call removes only the entry the extension registered at load. A layer
+you redefined yourself under that name stays and still blocks contextual
+sessions.
+
+==============================================================================
+10. CONFIGURATION               *straps-tables-config* *straps-tables-options*
+
+Pass these keys to setup(). Integers must lie within their bounds.
+
+                                                     *straps-tables-max_rows*
+max_rows           Default 2000, bounds 1 to 10000. Table rows drawn.
+                                                  *straps-tables-max_columns*
+max_columns        Default 30, bounds 1 to 100. Table columns.
+                                               *straps-tables-max_cell_width*
+max_cell_width     Default 40, bounds 8 to 200. Column width in cells.
+                   Longer text and ref cells end in "…", and a longer number
+                   shows in shortest %g form.
+                                                    *straps-tables-max_nodes*
+max_nodes          Default 2000, bounds 1 to 20000. Tree nodes.
+                                                    *straps-tables-max_depth*
+max_depth          Default 32, bounds 1 to 64. Tree depth.
+                                              *straps-tables-max_label_width*
+max_label_width    Default 60, bounds 8 to 200. Tree label width in cells.
+                                                    *straps-tables-highlight*
+highlight          Default true. Place highlight extmarks.
+                                                 *straps-tables-prompt_layer*
+prompt_layer       Default true. Register the prompt section.
+                                                        *straps-tables-split*
+split              Default "vertical", or "horizontal". Default split
+                   direction.
+
+==============================================================================
+11. HIGHLIGHT GROUPS                                *straps-tables-highlights*
+               *hl-StrapsTableHeader* *hl-StrapsTableRule* *hl-StrapsTableRef*
+                    *hl-StrapsTreeGuide* *hl-StrapsTreeBar* *hl-StrapsTreeRef*
+              *hl-StrapsTreeParent* *hl-StrapsTreeLeaf* *hl-StrapsTreeDerived*
+                                                           *hl-StrapsTreeWarn*
+
+These groups are defined with default = true, so a colorscheme or an
+nvim_set_hl call takes precedence:
+
+  StrapsTableHeader    Links to Title.
+  StrapsTableRule      Links to Comment.
+  StrapsTableRef       Links to Underlined.
+  StrapsTreeGuide      Links to Comment.
+  StrapsTreeBar        Links to Function.
+  StrapsTreeRef        Links to Underlined.
+  StrapsTreeParent     Links to Directory.
+  StrapsTreeLeaf       Links to Normal.
+  StrapsTreeDerived    Links to Comment.
+  StrapsTreeWarn       Links to DiagnosticWarn.
+
+==============================================================================
+12. STATUS AND HEALTH CHECK                             *straps-tables-health*
+
+                                                      *straps_tables.status()*
+require("straps_tables").status().prompt_layer reports "registered", "disabled
+by config.prompt_layer", or "not registered: straps setup() has not run".
+
+:checkhealth straps_tables reports whether Straps is on 'runtimepath', whether
+straps.tabular is available, whether both tools are registered, and the
+prompt-layer status. It warns when ambiwidth=double or setcellwidths() makes a
+table or tree glyph wider than one cell, which misaligns tables and trees.
+
+==============================================================================
+13. REGISTRY ENTRIES                                  *straps-tables-registry*
+                                                           *straps-tables-api*
+
+A registry entry is a named function, tool, hook or text that Straps looks up
+at run time and that you can redefine (|straps-registry|).
+
+                                                  *straps_tables.show_table()*
+  tool.show_table                 require("straps_tables").show_table;
+                                  capability read.
+                                                   *straps_tables.show_tree()*
+  tool.show_tree                  require("straps_tables").show_tree;
+                                  capability read.
+                                               *fn.system_prompt_layer.tables*
+  fn.system_prompt_layer.tables   LAYER in lua/straps_tables/prompt.lua.
+                                                  *skill.tables* *skill.trees*
+  skill.tables, skill.trees       TABLE_SKILL and TREE_SKILL in
+                                  lua/straps_tables/prompt.lua.
 
  vim:tw=78:ts=8:ft=help:norl:

@@ -1,13 +1,13 @@
 # straps-tables
 
-`show_table` and `show_tree` tools for [straps.nvim](https://github.com/ducharmemp/straps) agents, plus a `# Tables and trees` system-prompt section and `skill.tables` and `skill.trees` entries. They send the agent to a view when a result compares items across several attributes or has a hierarchy. Each view opens in a scratch split beside the transcript. The user sorts and filters a table, folds a tree, and opens `path:line` references with `gf`. The agent's reply keeps the rows or nodes the conclusion rests on.
+The agent shows results as sortable, filterable tables and foldable trees; `gf` opens referenced files. An extension for [Straps](https://github.com/ducharmemp/straps).
 
 ```
-name   │ ms (ms) ▼ │ where
-───────┼───────────┼────────────────
-lexer  │     40.00 │ lua/lexer.lua:3
-señal  │     20.25 │
-ast    │      0.00 │ lua/ast.lua:9
+name   │ time (ms) ▼ │ where
+───────┼─────────────┼────────────────
+lexer  │       40.00 │ lua/lexer.lua:3
+señal  │       20.25 │
+ast    │        0.00 │ lua/ast.lua:9
 ```
 
 ```
@@ -18,137 +18,99 @@ root         100 KiB  ████████████████
 └─ doc        60 KiB  ████████████████   60.0%
 ```
 
+When a result compares items across several attributes, or has a hierarchy, the agent calls `show_table` or `show_tree` and the view opens in a split window beside the transcript. You sort and filter the table, fold the tree, and press `gf` on a `path:line` reference to open the file. Trees can come from a CSV or JSON file, a directory walk, or your language server's document symbols (the functions, classes and other named items it reports for a file). The agent's reply keeps only the rows that support its conclusion.
+
+straps-tables makes no network requests of its own. Straps sends this extension's tool definitions, tool results and prompt text to your session's provider with the rest of the session; the extension sends nothing else and costs nothing on its own. See `:help straps-tables-data`.
+
 ## Requirements
 
-Neovim 0.12 or newer and a Straps revision that provides `straps.tabular`, the CSV/JSON reader shared with straps-chartifier and straps-diagrams. Without it, `show_table` refuses every call with `show_table: requires a straps revision with straps.tabular`, and CSV/JSON tree sources refuse with `source requires a straps revision with straps.tabular`; `:checkhealth straps_tables` reports the module.
-
-## show_table
-
-| Field | Meaning |
-| --- | --- |
-| `columns` | Column names, or `{ name, type?, unit? }`. `type` is `text`, `number` or `ref`. Without a type, a column is `number` when every non-empty cell is a number, and `text` otherwise. A string cell counts as a number only when formatting the number gives back the same text, so `02134` and `1.10` keep the column `text`. A column typed `number` takes any decimal or exponent string, such as `1.50` or `1e3`, and shows at least the decimals written in its cells. A `unit` is a non-empty string of at most 20 cells. |
-| `rows` | One array per row with one cell per column. A cell is a string, number, boolean or `null`; empty strings and `null` stay blank. |
-| `source` | In place of `columns` and `rows`: `{ format, path \| bufnr, start_line?, end_line?, columns? }`. `source.columns` picks, orders and types columns; without it every column shows, in CSV header order or JSON first-seen key order (JSON rows with no keys are refused with `source has no columns`), and a column whose name is empty or has a control character is refused with `source column <N> has an empty name or control characters; pick columns with source.columns`. |
-| `sort` | `{ column, order? }` with `order` `asc` (default) or `desc`. |
-| `title` | Winbar text, one line of at most 200 cells. |
-| `split` | `vertical` or `horizontal`; used when the tab has no table or tree split yet. |
-
-A row number in a refusal counts data rows from 1, after a CSV header. Number columns are right-aligned and share one decimal count, the largest any cell needs, up to 6. A `ref` cell is `path:line` or `path:line:col` on one line; a cell with a control character is refused. A relative path resolves against Neovim's working directory, and the cell shows the path relative to that directory or the home directory. Text cells have control and Unicode format characters, characters wider than 2 cells, and each byte that is not part of a valid UTF-8 sequence replaced with `�`, and the result counts the cells changed. Rows past `max_rows` are dropped, and the result says how many rows the input had. A value that rounds to zero at the column's decimal count shows without a sign. A number wider than `max_cell_width` shows in the `%g` form with the most significant digits that fits, and the inspector shows every digit. Column names from a CSV header or JSON keys follow the same rule as `columns`: a blank name or one with a control character is refused.
-
-A source file follows Straps' `straps.tabular` rules: a regular file or a loaded buffer (a loaded buffer wins over the file on disk, unsaved edits included), at most 1 MiB and 10,000 rows, CSV with a unique header, and JSON as an array of row objects without duplicate keys. `show_table` runs no command.
-
-The result is `opened a table — <title> (N rows, C columns; sorted by <column> <order>)`, followed after `; ` by the source and row count, dropped rows, replaced cells, and a warning when the table is wider than its window. A refusal is `show_table: <reason>` and opens nothing.
-
-| Key | Action |
-| --- | --- |
-| `s` | Sort by the column under the cursor; pressing it again reverses the order. Empty cells sort last. Text sorts without case, using Neovim's `tolower()`, which folds non-ASCII letters too. A `ref` column sorts by path, then line number. |
-| `f` | Prompt for text and keep rows whose cell in the column under the cursor contains it, without case. Filters add up. |
-| `F` | Clear every filter. |
-| `gf`, `<CR>` | Open the `ref` cell under the cursor in a preview window. |
-| `g?` | Show the key reference. |
-
-Moving the cursor onto a cell shows its full value below the row. The winbar shows the title, `R of N rows`, the sort and each filter.
-
-## show_tree
-
-Give exactly one of:
-
-| Input | Builds |
-| --- | --- |
-| `nodes = [{ id, parent?, label?, value?, ref? }]` | The given hierarchy. A node without `parent` is a root. `ref` is `{ path, line }`. A JSON `null` in `parent`, `label`, `value` or `ref` counts as omitted. |
-| `source = { format, path \| bufnr, start_line?, end_line?, id, parent, label?, value?, path_column?, line_column? }` | One node per CSV or JSON row; the fields name columns. An empty or blank `parent` cell makes a root, and a blank `value` cell gives no value. A field that names no column in the file is refused with `source has no column "<name>"`. `path_column` and `line_column` go together and set the ref; a row with both cells blank has no ref, and a row with a blank or multi-line path, or a line that is not a whole number from 1, is refused. |
-| `source = { lsp_symbols = { path } }` | The language server's hierarchical document symbols for the file. Labels are the name and symbol kind, values are line counts, refs are the symbol's selection range. |
-| `source = { files = { path, depth?, measure?, hidden? } }` | A directory walk, `depth` 1–8 (default 3). `measure` is `bytes` (default), `lines` or `files`. Names starting with a dot are skipped unless `hidden = true`. Symlinks are listed with their target and not followed. A directory at the depth limit ends in `…`, has no value, and is left out of its parents' totals; the result counts such directories. Files over 4 MiB get no line count, and after the walk has read 64 MiB for line counts the remaining files get none; the result counts both. |
-
-`title`, `split` and `unit` are optional; `unit` is a non-empty string of at most 20 cells; `unit` defaults to `B`, `lines` or `files` for the files source and `lines` for symbols.
-
-A parent without a value shows the sum of its children, dimmed. A parent with its own value keeps it, and when the value is below its children's sum by more than floating-point rounding (one part in 10⁹) the row shows `!` and the result counts such rows. Each row shows the value, a bar scaled to the largest sibling (eighth-cell precision), and its share of the parent's value. A label that is missing, empty or blank shows the id. Integer values below 1e15 in magnitude show every digit; other values show two decimals, or `%.3g` form when the magnitude is below 0.01 or at least 1e15. A node with a negative value gets no bar, and when any sibling is negative, no sibling in that group shows a share.
-
-The tool refuses an unknown parent, a duplicate id, a parent cycle, a non-finite value, children whose values add up past the largest number (`the values under <id> add up past the largest number`), more than `max_nodes` direct or CSV/JSON nodes, and a tree deeper than `max_depth`. The symbols source stops at `max_nodes` and says how many symbols, descendants included, it did not draw. The files source stops at `max_nodes`, appends ` …` to each directory with undrawn entries, and counts the undrawn entries of those directories; it does not read undrawn subdirectories, so their contents are not in the count. The files tree has one more level than `depth`, for the root, so a walk that reaches `max_depth` levels below the root is refused, not cut.
-
-The symbols source reads only a file already open in a loaded buffer, found through symlinks, and uses the buffer as it is; it loads no file, so it runs no filetype autocommand and starts no language server. It refuses with `no such file: <path>`, `<path> is not open in a buffer; open it in Neovim first`, `no LSP client attached to <path> yet; if a server is starting, retry in a few seconds`, `no attached LSP server supports document symbols`, a flat `SymbolInformation` result, `the server returned no symbols for <path>` for an empty or null result, `documentSymbol timed out` after 5 s, `documentSymbol request failed`, `documentSymbol returned a malformed result`, `documentSymbol <message>` for a server error, `cancelled` when the Straps turn is cancelled (the pending request gets `$/cancelRequest`), and `lsp_symbols requires an asynchronous Straps context` for a direct Lua call.
-
-The result is `opened a tree — <title> (N nodes, depth D; source: <nodes|csv|json|lsp_symbols|files>)` with notes after `; `.
-
-| Key | Action |
-| --- | --- |
-| `za`, `zc`, `zo`, `zR`, `zM` | Neovim folds: one manual fold per parent covers its descendants. |
-| `s` | Toggle children between input order and descending value. Folds you closed stay closed. |
-| `gf`, `<CR>` | Open the node's reference in a preview window. |
-| `g?` | Show the key reference. |
-
-While it reads rows, cells, nodes and directory entries, either tool lets Neovim handle input and timers after every 20 ms of work, so a large source keeps the editor responsive. Cancelling the Straps turn during that work returns `cancelled`. Drawing the view and re-sorting it run without pauses.
-
-## Views and references
-
-A new view reuses the table-or-tree split in the current tab or opens one. The plugin keeps up to 20 view buffers named `straps://table/<bufnr>` and `straps://tree/<bufnr>`; find them with `:ls`. At the limit, a new view evicts the oldest one not shown in any window, else the one shown only in the window it reuses, else the call is refused.
-
-`gf` uses the preview window rules and file checks of straps-diagrams: a window already showing the file, the last preview window, a split below an editable window, or a split below the view. The target must resolve; a file already loaded in a buffer opens as it is, and any other file must be a regular readable file of at most 4 MiB and not be read through an autocommand.
-
-## File access
-
-`show_table` and `show_tree` with a CSV/JSON source read the named file or buffer, and the result names it. The `files` source lists directory entries and file sizes, and with `measure = "lines"` reads each file, up to 64 MiB in total. The `lsp_symbols` source reads only a buffer that is already loaded, through the language server already attached to it. The plugin declares both tools with `capability = "read"`, which the ordinary Straps gate allows without asking outside contextual mode. A `bufnr` source reads any loaded buffer, including unnamed scratch buffers that `read_file` cannot reach. These reads do not pass through a guard on `read_file`, so a guard that limits what the model reads must also inspect `source.path`, `source.bufnr`, `source.files.path` and `source.lsp_symbols.path`.
-
-## Contextual mode
-
-Straps refuses to construct a contextual session while an unattested extension prompt layer is registered, which includes `fn.system_prompt_layer.tables`. Call `setup({ prompt_layer = false })` to remove it. Contextual mode denies both tools.
+Neovim 0.12 or newer and a Straps revision from 2026-12-13 or later; straps-suite installs one (`:help straps-tables-requirements` names the commit).
 
 ## Install
 
-With nixvim:
+Included in [straps-suite](https://github.com/ducharmemp/straps-suite) as `extensions.tables`.
 
-```nix
-imports = [ straps.nixvimModules.default straps-tables.nixvimModules.default ];
-plugins.straps.enable = true;
-plugins.straps-tables.enable = true;
-plugins.straps-tables.settings.max_rows = 5000;
-```
+Try it: `nix run github:ducharmemp/straps-tables#trynix`. `trynix` is a flake package that starts Neovim with Straps and this extension configured. Inside it, run `:StrapsLogin` to enter an Anthropic API key, then `:Straps` to open a session.
 
-With another plugin manager, put this repository on the runtimepath after straps and call, after `require("straps").setup()`:
+## Quick start
+
+In a Straps session, ask "Which directories take the most space?" A tree opens in a split. Press `za` to fold a directory, `s` to sort children by size (press it again for input order), and `g?` for every key.
+
+## Standalone install
+
+The plugin file registers the extension when Neovim starts, so call `setup()` only to change options or when Straps loads after startup.
+
+lazy.nvim:
 
 ```lua
-require("straps_tables").setup({})
+{
+  'ducharmemp/straps-tables',
+  lazy = false,
+  dependencies = { 'ducharmemp/straps' },
+  main = 'straps_tables',
+  opts = {},
+}
 ```
 
-The plugin file registers at load and again on `VimEnter`; a straps loaded later needs the explicit `setup()` call. `require("straps_tables").status().prompt_layer` reports `registered`, `disabled by config.prompt_layer`, or `not registered: straps setup() has not run`.
+Keep your Straps spec with its `setup()` call; lazy.nvim runs it before this extension's setup.
+
+vim.pack (requires Neovim 0.12):
+
+```lua
+vim.pack.add({
+  'https://github.com/ducharmemp/straps',
+  'https://github.com/ducharmemp/straps-tables',
+})
+require('straps').setup()
+require('straps_tables').setup()
+```
+
+Nixvim flake inputs:
+
+```nix
+{
+  inputs.straps.url = "github:ducharmemp/straps";
+  inputs.straps-tables.url = "github:ducharmemp/straps-tables";
+}
+```
+
+Nixvim configuration:
+
+```nix
+{
+  imports = [
+    inputs.straps.nixvimModules.default
+    inputs.straps-tables.nixvimModules.default
+  ];
+  plugins.straps.enable = true;
+  plugins.straps-tables.enable = true;
+  plugins.straps-tables.settings = { max_rows = 5000; };
+}
+```
 
 ## Configuration
 
-Setup rejects unknown keys, wrong types and integers outside the bounds.
+Pass options to `setup()` or to the Nixvim `settings` attribute:
 
-| Key | Default | Bounds | Meaning |
-| --- | --- | --- | --- |
-| `max_rows` | `2000` | 1–10000 | Table rows drawn. |
-| `max_columns` | `30` | 1–100 | Table columns. |
-| `max_cell_width` | `40` | 8–200 | Column width in cells; longer text and ref cells end in `…`, and a longer number shows in shortest `%g` form. |
-| `max_nodes` | `2000` | 1–20000 | Tree nodes. |
-| `max_depth` | `32` | 1–64 | Tree depth. |
-| `max_label_width` | `60` | 8–200 | Tree label width in cells. |
-| `highlight` | `true` | | Place highlight extmarks. |
-| `prompt_layer` | `true` | | Register the prompt section. |
-| `split` | `"vertical"` | | Default split direction. |
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `split` | `"vertical"` | Direction of the view split. |
+| `max_rows` | `2000` | Table rows drawn (1 to 10000). |
+| `max_nodes` | `2000` | Tree nodes (1 to 20000). |
 
-Highlight groups, defined with `default = true`: `StrapsTableHeader` (`Title`), `StrapsTableRule` (`Comment`), `StrapsTableRef` (`Underlined`), `StrapsTreeGuide` (`Comment`), `StrapsTreeBar` (`Function`), `StrapsTreeRef` (`Underlined`), `StrapsTreeParent` (`Directory`), `StrapsTreeLeaf` (`Normal`), `StrapsTreeDerived` (`Comment`), `StrapsTreeWarn` (`DiagnosticWarn`).
+See `:help straps-tables` for every option.
 
-## Registry entries
+## File access
 
-| Entry | Default |
-| --- | --- |
-| `tool.show_table` | `require("straps_tables").show_table`; capability `read`. |
-| `tool.show_tree` | `require("straps_tables").show_tree`; capability `read`. |
-| `fn.system_prompt_layer.tables` | `lua/straps_tables/prompt.lua` `LAYER`. |
-| `skill.tables`, `skill.trees` | `lua/straps_tables/prompt.lua` `TABLE_SKILL` and `TREE_SKILL`. |
+A guard is a policy function you install in Straps that can block tool calls. The tools read table and tree source files and loaded buffers themselves, so a guard you attach to `read_file` does not see or block those reads. If you use a guard to limit what the agent reads, see `:help straps-tables-file-access`.
 
-## Tests
+## Documentation
 
-```sh
-nix develop -c sh -c 'for t in tests/*_spec.lua; do busted "$t" < /dev/null || exit 1; done'
-nix flake check
-```
+`:help straps-tables` covers the tool inputs, keys, sources, file access and registry entries. `:checkhealth straps_tables` checks registration, the `straps.tabular` module, and whether your `ambiwidth` or `setcellwidths()` settings misalign views.
 
-`STRAPS_ROOT` names the straps checkout the specs load; the devShell sets it to the flake input unless it is already set, and `tests/helpers.lua` falls back to `.ref/straps` then `../straps`. Run one busted process per spec file. Each spec prints `N successes / 0 failures`.
+## Development
 
-The flake's `straps` input does not yet contain `straps.tabular`, so `nix flake check` and the devShell loop above fail the `show_table` specs and the CSV/JSON tree specs until that input moves to a revision with the module. Until then, run the specs against a local checkout: `STRAPS_ROOT=../straps nix shell nixpkgs#luajitPackages.busted nixpkgs#luajitPackages.nlua -c sh -c 'for t in tests/*_spec.lua; do busted "$t" < /dev/null || exit 1; done'`.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the test commands.
 
 ## License
 
