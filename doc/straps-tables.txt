@@ -1,0 +1,42 @@
+*straps-tables.txt* Tables and trees for Straps agents
+
+*straps-tables* *straps-tables-setup*
+Call after Straps setup:
+>lua
+  require("straps_tables").setup({})
+<
+Options: max_rows (2000, 1-10000), max_columns (30, 1-100), max_cell_width
+(40, 8-200), max_nodes (2000, 1-20000), max_depth (32, 1-64),
+max_label_width (60, 8-200), highlight (true), prompt_layer (true),
+split ("vertical"). Unknown keys, wrong types and out-of-bounds integers
+are errors. status().prompt_layer reports the layer state. Requires a
+Straps revision with straps.tabular.
+
+*straps-tables-table* *tool.show_table*
+Input: columns and rows, or source = { format, path or bufnr, start_line?,
+end_line?, columns? }; sort = { column, order? }; title; split. Column
+types are text, number and ref (path:line). An untyped column of strings
+such as 1.50 or 02134 shows as text; type it number to sort it as numbers.
+Keys in the view: s sorts by
+the column under the cursor, f filters it by substring, F clears filters,
+gf and <CR> open a ref cell, g? lists keys.
+
+*straps-tables-tree* *tool.show_tree*
+Input: nodes = [{ id, parent?, label?, value?, ref? }], or source as a CSV
+or JSON file with id and parent columns, source = { lsp_symbols = { path } }
+for a file already open in a buffer,
+or source = { files = { path, depth?, measure?, hidden? } }; title; split;
+unit. Parents without a value show their children's sum. Keys: Neovim folds
+(za, zc, zo, zR, zM), s toggles child order by value and keeps closed
+folds closed, gf and <CR> open a node's ref, g? lists keys. In the files
+source a directory at the depth limit has no value; with measure = "lines",
+files over 4 MiB and files after the first 64 MiB read get no line count.
+
+Both tools let Neovim handle input and timers after every 20 ms of work
+while they read a source; a cancelled turn returns "cancelled".
+
+Both tools are capability read. Straps contextual mode denies them, and
+refuses contextual sessions while the prompt layer is registered; call
+setup({ prompt_layer = false }) to remove it.
+
+ vim:tw=78:ts=8:ft=help:norl:
