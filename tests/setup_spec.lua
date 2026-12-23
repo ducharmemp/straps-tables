@@ -2,7 +2,6 @@ dofile(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h") .. "/help
 
 require("straps").setup({ session_dir = vim.fn.tempname() })
 local registry = require("straps.registry")
-local provider = require("straps.provider")
 local tables = require("straps_tables")
 local entries = require("straps_tables.entries")
 local prompt = require("straps_tables.prompt")
@@ -49,23 +48,12 @@ describe("setup", function()
   end)
 end)
 
-describe("contextual session construction", function()
-  local receipts
-  provider.install_prompt_receipts(function(callbacks) receipts = callbacks end)
-
-  it("is refused while the tables prompt layer is registered", function()
-    local session, why = receipts.construct()
-    assert.is_nil(session)
-    assert.are.equal("unattested prompt layer: " .. entries.LAYER_NAME, why)
-  end)
-
-  it("succeeds after setup({ prompt_layer = false })", function()
+describe("prompt_layer = false", function()
+  it("removes the layer and keeps the tools", function()
     quietly(function() tables.setup({ prompt_layer = false }) end)
     assert.is_nil(registry.get(entries.LAYER_NAME))
     assert.is_not_nil(registry.get("tool.show_table"))
     assert.are.equal("disabled by config.prompt_layer", tables.status().prompt_layer)
-    local session, token = receipts.construct()
-    assert.is_number(session, token)
   end)
 end)
 

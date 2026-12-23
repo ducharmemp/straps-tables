@@ -14,8 +14,7 @@ sizes goes to show_chart when it is registered.
 For a file's structure use source.lsp_symbols; for a directory use source.files;
 for data a command produced, save it as CSV or JSON and pass it as source.
 State in the reply the one or two rows or nodes the conclusion rests on; the
-view carries the rest. See skill.tables and skill.trees. In Straps contextual
-mode, both tools are denied.]]
+view carries the rest. See skill.tables and skill.trees.]]
 
 M.TABLE_SKILL = [[Table guidance for show_table, the long form of the "# Tables and trees" prompt section.
 

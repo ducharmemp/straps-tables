@@ -16,11 +16,10 @@ CONTENTS                                              *straps-tables-contents*
   6. The show_tree tool ..................... |straps-tables-tree|
   7. Views and references ................... |straps-tables-views|
   8. File access ............................ |straps-tables-file-access|
-  9. Contextual mode ........................ |straps-tables-contextual|
-  10. Configuration ......................... |straps-tables-config|
-  11. Highlight groups ...................... |straps-tables-highlights|
-  12. Status and health check ............... |straps-tables-health|
-  13. Registry entries ...................... |straps-tables-registry|
+  9. Configuration .......................... |straps-tables-config|
+  10. Highlight groups ...................... |straps-tables-highlights|
+  11. Status and health check ............... |straps-tables-health|
+  12. Registry entries ...................... |straps-tables-registry|
 
 ==============================================================================
 1. INTRODUCTION                                          *straps-tables-intro*
@@ -342,25 +341,14 @@ The lsp_symbols source reads only a buffer that is already loaded, through the
 language server already attached to it.
 
 The extension declares both tools with capability = "read", which the ordinary
-Straps gate allows without asking outside contextual mode. A bufnr source
-reads any loaded buffer, including unnamed scratch buffers that read_file
-cannot reach. A guard on read_file does not see or block these reads, so a
-guard that limits what the agent reads must also inspect source.path,
-source.bufnr, source.files.path and source.lsp_symbols.path (|straps-guards|).
+Straps gate allows without asking. A bufnr source reads any loaded buffer,
+including unnamed scratch buffers that read_file cannot reach. A guard on
+read_file does not see or block these reads, so a guard that limits what the
+agent reads must also inspect source.path, source.bufnr, source.files.path
+and source.lsp_symbols.path (|straps-guards|).
 
 ==============================================================================
-9. CONTEXTUAL MODE                                  *straps-tables-contextual*
-
-Straps contextual mode (|straps-contextual-authorization|) denies both tools.
-Straps also refuses to construct a contextual session while an unattested
-extension prompt layer is registered, which includes
-fn.system_prompt_layer.tables. Call setup({ prompt_layer = false }) to remove
-it. That call removes only the entry the extension registered at load. A layer
-you redefined yourself under that name stays and still blocks contextual
-sessions.
-
-==============================================================================
-10. CONFIGURATION               *straps-tables-config* *straps-tables-options*
+9. CONFIGURATION                *straps-tables-config* *straps-tables-options*
 
 Pass these keys to setup(). Integers must lie within their bounds.
 
@@ -381,13 +369,15 @@ max_label_width    Default 60, bounds 8 to 200. Tree label width in cells.
                                                     *straps-tables-highlight*
 highlight          Default true. Place highlight extmarks.
                                                  *straps-tables-prompt_layer*
-prompt_layer       Default true. Register the prompt section.
+prompt_layer       Default true. Register the prompt section. `false`
+                   removes the section that the extension registered. A
+                   section you redefined under that name stays.
                                                         *straps-tables-split*
 split              Default "vertical", or "horizontal". Default split
                    direction.
 
 ==============================================================================
-11. HIGHLIGHT GROUPS                                *straps-tables-highlights*
+10. HIGHLIGHT GROUPS                                *straps-tables-highlights*
                *hl-StrapsTableHeader* *hl-StrapsTableRule* *hl-StrapsTableRef*
                     *hl-StrapsTreeGuide* *hl-StrapsTreeBar* *hl-StrapsTreeRef*
               *hl-StrapsTreeParent* *hl-StrapsTreeLeaf* *hl-StrapsTreeDerived*
@@ -408,7 +398,7 @@ nvim_set_hl call takes precedence:
   StrapsTreeWarn       Links to DiagnosticWarn.
 
 ==============================================================================
-12. STATUS AND HEALTH CHECK                             *straps-tables-health*
+11. STATUS AND HEALTH CHECK                             *straps-tables-health*
 
                                                       *straps_tables.status()*
 require("straps_tables").status().prompt_layer reports "registered", "disabled
@@ -420,7 +410,7 @@ prompt-layer status. It warns when ambiwidth=double or setcellwidths() makes a
 table or tree glyph wider than one cell, which misaligns tables and trees.
 
 ==============================================================================
-13. REGISTRY ENTRIES                                  *straps-tables-registry*
+12. REGISTRY ENTRIES                                  *straps-tables-registry*
                                                            *straps-tables-api*
 
 A registry entry is a named function, tool, hook or text that Straps looks up
