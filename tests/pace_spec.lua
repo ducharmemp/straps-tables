@@ -91,7 +91,7 @@ describe("pausing for the event loop", function()
     local total = (vim.uv.hrtime() - start) / 1e6
     assert.is_not_nil(spec, err)
     assert.are.equal(400, #spec.rows)
-    assert.is_true(total > 300, ("total %.0f ms"):format(total))
+    assert.is_true(longest < total / 2, ("longest block %.0f ms of %.0f ms"):format(longest, total))
     assert.is_true(longest < 250, ("longest block %.0f ms of %.0f ms"):format(longest, total))
   end)
 
