@@ -1,0 +1,48 @@
+{
+  "nodes": {
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1798117420,
+        "narHash": "sha256-3JbMOm22c9+edqJPdHHyrNy2zn7h1H2W5NJuYBT8C/M=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "c6886d43ba48ee635b6fdd0959ce725b4d72efd2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixpkgs-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "nixpkgs": "nixpkgs",
+        "straps": "straps"
+      }
+    },
+    "straps": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798223997,
+        "narHash": "sha256-gWzP8l39nL0tjygGZEivBcymE/sHXKXr1riIGylVErg=",
+        "ref": "refs/heads/main",
+        "rev": "0704ecb53698debee302fe6fe0e3710ce46d6432",
+        "revCount": 133,
+        "type": "git",
+        "url": "https://github.com/ducharmemp/straps"
+      },
+      "original": {
+        "type": "git",
+        "url": "https://github.com/ducharmemp/straps"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
