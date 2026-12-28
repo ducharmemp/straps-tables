@@ -371,7 +371,9 @@ highlight          Default true. Place highlight extmarks.
                                                  *straps-tables-prompt_layer*
 prompt_layer       Default true. Register the prompt section. `false`
                    removes the section that the extension registered. A
-                   section you redefined under that name stays.
+                   section you redefined under that name stays. A spawned
+                   subagent's prompt has no such section; its tool list
+                   keeps both tools.
                                                         *straps-tables-split*
 split              Default "vertical", or "horizontal". Default split
                    direction.
@@ -423,7 +425,8 @@ at run time and that you can redefine (|straps-registry|).
   tool.show_tree                  require("straps_tables").show_tree;
                                   capability read.
                                                *fn.system_prompt_layer.tables*
-  fn.system_prompt_layer.tables   LAYER in lua/straps_tables/prompt.lua.
+  fn.system_prompt_layer.tables   LAYER in lua/straps_tables/prompt.lua;
+                                  nil for a spawned subagent.
                                                   *skill.tables* *skill.trees*
   skill.tables, skill.trees       TABLE_SKILL and TREE_SKILL in
                                   lua/straps_tables/prompt.lua.

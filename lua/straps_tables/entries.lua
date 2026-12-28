@@ -143,6 +143,7 @@ M.TREE_SRC = [[return function(input, ctx)
 end]]
 
 M.LAYER_SRC = [[return function(opts)
+  if opts and opts.subagent then return nil end
   return require("straps_tables.prompt").LAYER
 end]]
 
@@ -164,7 +165,7 @@ end
 
 function M.register_layer(define)
   define({ name = M.LAYER_NAME, kind = "fn",
-    doc = "Prompt layer: \"# Tables and trees\" section sending the agent to show_table and show_tree.",
+    doc = "Prompt layer: \"# Tables and trees\" section sending the agent to show_table and show_tree; nil for a spawned subagent.",
     source = M.LAYER_SRC })
 end
 
