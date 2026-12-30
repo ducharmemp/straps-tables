@@ -24,7 +24,7 @@ straps-tables makes no network requests of its own. Straps sends this extension'
 
 ## Requirements
 
-Neovim 0.12 or newer and a Straps revision from 2026-12-13 or later; straps-suite installs one (`:help straps-tables-requirements` names the commit).
+Neovim 0.11 or newer (the specs pass under Neovim 0.11.5 and 0.13.0) and a Straps revision from 2026-12-13 or later; straps-suite installs one (`:help straps-tables-requirements` names the commit).
 
 ## Install
 

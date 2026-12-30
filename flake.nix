@@ -3,11 +3,12 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    nixpkgs-0_11.url = "github:NixOS/nixpkgs/ac62194c3917d5f474c1a844b6fd6da2db95077d";
     straps.url = "git+https://github.com/ducharmemp/straps";
     straps.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = { self, nixpkgs, straps }:
+  outputs = { self, nixpkgs, nixpkgs-0_11, straps }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
@@ -20,6 +21,35 @@
           description = "Sortable tables and foldable trees in a split for straps.nvim agents";
           license = nixpkgs.lib.licenses.mit;
         };
+      };
+
+      testPackages = nvimPkgs: [ nvimPkgs.neovim nvimPkgs.luajitPackages.busted nvimPkgs.luajitPackages.nlua ];
+
+      mkCheck = pkgs: nvimPkgs: pkgs.stdenvNoCC.mkDerivation {
+        name = "straps-tables-tests";
+        src = self;
+        nativeBuildInputs = testPackages nvimPkgs;
+        dontBuild = true;
+        doCheck = true;
+        checkPhase = ''
+          export HOME=$TMPDIR
+          export XDG_DATA_HOME=$TMPDIR/data XDG_STATE_HOME=$TMPDIR/state XDG_CACHE_HOME=$TMPDIR/cache
+          export STRAPS_ROOT=${straps}
+          fail=0
+          for t in tests/*_spec.lua; do
+            echo "== $t"
+            busted "$t" || fail=1
+          done
+          [ "$fail" = 0 ]
+        '';
+        installPhase = "touch $out";
+      };
+
+      mkShell = pkgs: nvimPkgs: pkgs.mkShell {
+        packages = testPackages nvimPkgs;
+        shellHook = ''
+          export STRAPS_ROOT=''${STRAPS_ROOT:-${straps}}
+        '';
       };
 
       mkTrynix = pkgs: pkgs.wrapNeovimUnstable pkgs.neovim-unwrapped {
@@ -78,40 +108,13 @@
       };
 
       checks = forAllSystems (pkgs: {
-        tests = pkgs.stdenvNoCC.mkDerivation {
-          name = "straps-tables-tests";
-          src = self;
-          nativeBuildInputs = [
-            pkgs.neovim
-            pkgs.luajitPackages.busted pkgs.luajitPackages.nlua
-          ];
-          dontBuild = true;
-          doCheck = true;
-          checkPhase = ''
-            export HOME=$TMPDIR
-            export XDG_DATA_HOME=$TMPDIR/data XDG_STATE_HOME=$TMPDIR/state XDG_CACHE_HOME=$TMPDIR/cache
-            export STRAPS_ROOT=${straps}
-            fail=0
-            for t in tests/*_spec.lua; do
-              echo "== $t"
-              busted "$t" || fail=1
-            done
-            [ "$fail" = 0 ]
-          '';
-          installPhase = "touch $out";
-        };
+        tests = mkCheck pkgs pkgs;
+        tests-0_11 = mkCheck pkgs nixpkgs-0_11.legacyPackages.${pkgs.stdenv.hostPlatform.system};
       });
 
       devShells = forAllSystems (pkgs: {
-        default = pkgs.mkShell {
-          packages = [
-            pkgs.neovim
-            pkgs.luajitPackages.busted pkgs.luajitPackages.nlua
-          ];
-          shellHook = ''
-            export STRAPS_ROOT=''${STRAPS_ROOT:-${straps}}
-          '';
-        };
+        default = mkShell pkgs pkgs;
+        nvim-0_11 = mkShell pkgs nixpkgs-0_11.legacyPackages.${pkgs.stdenv.hostPlatform.system};
       });
     };
 }

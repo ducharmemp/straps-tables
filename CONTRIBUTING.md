@@ -14,7 +14,13 @@ Each spec prints `N successes / 0 failures` when it passes. The loop stops at th
 nix flake check --no-write-lock-file
 ```
 
-The repository has no `flake.lock`. Without `--no-write-lock-file`, Nix creates one. The flake's Straps input therefore resolves to the current default branch of Straps on each run.
+`nix flake check` runs two checks: `tests` with the default Neovim and `tests-0_11` with Neovim 0.11.5, busted and nlua from the nixpkgs revision that `flake.nix` names as `nixpkgs-0_11`. Run the specs under Neovim 0.11.5 in a shell with:
+
+```sh
+nix develop .#nvim-0_11 --no-write-lock-file -c sh -c 'for t in tests/*_spec.lua; do busted "$t" < /dev/null || exit 1; done'
+```
+
+`flake.lock` pins the flake's Straps input to one revision. The development shell and `nix flake check` test against that revision. `--no-write-lock-file` stops Nix from changing `flake.lock`.
 
 `STRAPS_ROOT` names the Straps checkout the specs load, as an absolute path. The development shell sets it to the flake's Straps input unless it is already set, and `tests/helpers.lua` falls back to `.ref/straps`, then `../straps`. To test against a local Straps checkout:
 
