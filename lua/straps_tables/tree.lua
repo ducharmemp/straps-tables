@@ -4,6 +4,7 @@ M.max_lines_total = 64 * 1024 * 1024
 
 local text = require("straps_tables.text")
 local refs = require("straps_tables.refs")
+local uris = require("straps_tables.uri")
 local uv = vim.uv or vim.loop
 
 local TOP_KEYS = { nodes = true, source = true, title = true, split = true, unit = true }
@@ -253,7 +254,7 @@ local function lsp_symbols(s, ctx, config, notes, pace)
     return nil, "no attached LSP server supports document symbols"
   end
   local result, rerr = lsp.request(ctx, client, buf, "textDocument/documentSymbol",
-    { textDocument = { uri = vim.uri_from_bufnr(buf) } })
+    { textDocument = { uri = uris.from_buf(buf) } })
   if not result then return nil, rerr == "cancelled" and rerr or ("documentSymbol " .. rerr) end
   if not vim.islist(result) then return nil, "documentSymbol returned a malformed result" end
   if #result == 0 then return nil, "the server returned no symbols for " .. s.path end

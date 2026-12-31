@@ -6,12 +6,16 @@
     nixpkgs-0_11.url = "github:NixOS/nixpkgs/ac62194c3917d5f474c1a844b6fd6da2db95077d";
     straps.url = "git+https://github.com/ducharmemp/straps";
     straps.inputs.nixpkgs.follows = "nixpkgs";
+    neovim-nightly-overlay.url = "github:nix-community/neovim-nightly-overlay";
   };
 
-  outputs = { self, nixpkgs, nixpkgs-0_11, straps }:
+  outputs = { self, nixpkgs, nixpkgs-0_11, straps, ... }@inputs:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      nightlyPackages = system: inputs.neovim-nightly-overlay.inputs.nixpkgs.legacyPackages.${system}.extend (_: _: {
+        neovim-unwrapped = inputs.neovim-nightly-overlay.packages.${system}.default;
+      });
 
       mkTables = pkgs: pkgs.vimUtils.buildVimPlugin {
         pname = "straps-tables";
@@ -107,9 +111,11 @@
         default = straps-tables;
       };
 
-      checks = forAllSystems (pkgs: {
+      checks = nixpkgs.lib.genAttrs systems (system: let pkgs = nixpkgs.legacyPackages.${system}; in {
         tests = mkCheck pkgs pkgs;
         tests-0_11 = mkCheck pkgs nixpkgs-0_11.legacyPackages.${pkgs.stdenv.hostPlatform.system};
+      } // nixpkgs.lib.optionalAttrs (inputs.neovim-nightly-overlay.packages ? ${system}) {
+        tests-nightly = mkCheck pkgs (nightlyPackages system);
       });
 
       devShells = forAllSystems (pkgs: {

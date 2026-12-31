@@ -422,6 +422,7 @@ local function fake_cmd(dispatchers)
       if method == "initialize" then
         result = { capabilities = { positionEncoding = server.encoding, documentSymbolProvider = server.symbols } }
       elseif method == "textDocument/documentSymbol" then
+        server.uri = params.textDocument.uri
         local function r(a, b) return { start = { line = a, character = 0 }, ["end"] = { line = b, character = 0 } } end
         if server.mode == "empty" then
           result = {}
@@ -528,6 +529,7 @@ describe("lsp_symbols source", function()
   it("builds a symbol tree with line counts and refs", function()
     attach(file)
     local spec = assert(normalize())
+    assert.are.equal("file://" .. file, server.uri)
     assert.are.same({ "M Module", "parse Function", "lex Function" }, vim.tbl_map(function(n) return n.label end, spec.tree.nodes))
     assert.are.same({ 10, 5, 3 }, vim.tbl_map(function(n) return n.total end, spec.tree.nodes))
     assert.are.same({ path = file, line = 2 }, spec.tree.nodes[2].ref)
@@ -569,7 +571,7 @@ describe("lsp_symbols source", function()
   it("refuses flat SymbolInformation anywhere in the list", function()
     local function r(a, b) return { start = { line = a, character = 0 }, ["end"] = { line = b, character = 0 } } end
     local spec, err = with_result({ { name = "a", kind = 12, range = r(0, 1), selectionRange = r(0, 0) },
-      { name = "b", kind = 12, location = { uri = vim.uri_from_fname(file), range = r(2, 3) } } })
+      { name = "b", kind = 12, location = { uri = "file://" .. file, range = r(2, 3) } } })
     assert.is_nil(spec)
     assert.matches("flat SymbolInformation", err)
   end)
